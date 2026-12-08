@@ -58,7 +58,10 @@ struct TaskEditor: View {
     @State private var deleted = false
     @State private var errorText: String?
     @State private var confirmDelete = false
+    @State private var notesOverflow = false
+    @State private var showFullNotes = false
     let task: TodoTask
+    private let compactNotesHeight: CGFloat = 90
 
     init(task: TodoTask) {
         self.task = task
@@ -84,8 +87,28 @@ struct TaskEditor: View {
                     .submitLabel(.done)
                     .onSubmit { save() }
                 TextEditor(text: $draft.notes)
-                    .frame(minHeight: 90)
+                    .frame(height: compactNotesHeight)
                     .accessibilityLabel("Notes")
+                    .background {
+                        // Match the editor's text insets and measure every line, including a trailing newline.
+                        Text(verbatim: draft.notes + "\u{200B}")
+                            .font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 8)
+                            .hidden()
+                            .accessibilityHidden(true)
+                            .onGeometryChange(for: Bool.self) { geometry in
+                                geometry.size.height > compactNotesHeight
+                            } action: { overflows in
+                                notesOverflow = overflows
+                            }
+                    }
+                if notesOverflow {
+                    Button("Expand description", systemImage: "arrow.up.left.and.arrow.down.right") {
+                        showFullNotes = true
+                    }
+                }
                 NotesLinkButtons(notes: draft.notes)
             }
 
@@ -161,6 +184,20 @@ struct TaskEditor: View {
         }
         .navigationTitle("Edit task")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showFullNotes) {
+            NavigationStack {
+                TextEditor(text: $draft.notes)
+                    .accessibilityLabel("Notes")
+                    .padding()
+                    .navigationTitle("Description")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showFullNotes = false }
+                        }
+                    }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Revert") {
