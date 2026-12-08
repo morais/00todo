@@ -68,6 +68,8 @@ private struct AvailableWidgetView: View {
                         .foregroundStyle(.white.opacity(0.72))
                 }
             }
+            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
 
             if family == .systemSmall {
                 Spacer(minLength: 0)
@@ -83,38 +85,13 @@ private struct AvailableWidgetView: View {
                     .foregroundStyle(.white.opacity(0.8))
                 Spacer(minLength: 0)
             } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(entry.items.prefix(rowLimit)) { item in
-                        if let destination = WidgetDestination(item: item) {
-                            Link(destination: destination.url) {
-                                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                    Image(systemName: item.isProject ? "folder" : "circle")
-                                        .font(.caption)
-                                        .foregroundStyle(Color(red: 0.42, green: 0.76, blue: 1))
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(item.title)
-                                            .lineLimit(1)
-                                            .font(.subheadline)
-                                        if family != .systemMedium, let projectName = item.projectName {
-                                            Text(projectName).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
-                                        }
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .accessibilityLabel("Open \(item.isProject ? "project" : "task") \(item.title)")
-                        }
-                    }
-                    if entry.items.count > rowLimit {
-                        Text("+ \(entry.items.count - rowLimit) more")
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.65))
+                ViewThatFits(in: .vertical) {
+                    ForEach((0...min(rowLimit, entry.items.count)).reversed(), id: \.self) { count in
+                        rows(showing: count)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .foregroundStyle(.white)
-                Spacer(minLength: 0)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
             }
 
             HStack(spacing: 8) {
@@ -133,10 +110,47 @@ private struct AvailableWidgetView: View {
             .foregroundStyle(.white)
             .padding(.vertical, family == .systemSmall ? 6 : 8)
             .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(family == .systemSmall ? 12 : 14)
         .containerBackground(Color(red: 0.07, green: 0.17, blue: 0.31), for: .widget)
         .widgetURL(family == .systemSmall ? textURL : homeURL)
+    }
+
+    private func rows(showing count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(entry.items.prefix(count)) { item in
+                if let destination = WidgetDestination(item: item) {
+                    Link(destination: destination.url) {
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Image(systemName: item.isProject ? "folder" : "circle")
+                                .font(.caption)
+                                .foregroundStyle(Color(red: 0.42, green: 0.76, blue: 1))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.title)
+                                    .font(.subheadline)
+                                    .lineLimit(family == .systemMedium ? 1 : 2)
+                                if family != .systemMedium, let projectName = item.projectName {
+                                    Text(projectName)
+                                        .font(.caption2)
+                                        .foregroundStyle(.white.opacity(0.65))
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Open \(item.isProject ? "project" : "task") \(item.title)")
+                }
+            }
+            if entry.items.count > count {
+                Text("+ \(entry.items.count - count) more")
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
+            }
+        }
+        .foregroundStyle(.white)
     }
 }
 
