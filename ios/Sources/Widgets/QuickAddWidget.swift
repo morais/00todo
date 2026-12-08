@@ -50,7 +50,7 @@ private struct AvailableWidgetView: View {
         switch family {
         case .systemMedium: 3
         case .systemLarge: 7
-        case .systemExtraLarge: 12
+        case .systemExtraLarge, .systemExtraLargePortrait: 12
         default: 0
         }
     }
@@ -165,7 +165,7 @@ private struct AvailableTodoWidget: Widget {
         // pass a plain String rather than a LocalizedStringKey.
         .configurationDisplayName(AppBrand.name + " Available")
         .description("See available items. Choose whether to expand projects in Edit Widget.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLargePortrait, .systemExtraLarge])
     }
 }
 
