@@ -86,28 +86,27 @@ struct TaskEditor: View {
                 TextField("What needs doing?", text: $draft.title)
                     .submitLabel(.done)
                     .onSubmit { save() }
-                TextEditor(text: $draft.notes)
-                    .frame(height: compactNotesHeight)
-                    .accessibilityLabel("Notes")
-                    .background {
-                        // Match the editor's text insets and measure every line, including a trailing newline.
-                        Text(verbatim: draft.notes + "\u{200B}")
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 8)
-                            .hidden()
-                            .accessibilityHidden(true)
-                            .onGeometryChange(for: Bool.self) { geometry in
-                                geometry.size.height > compactNotesHeight
-                            } action: { overflows in
-                                notesOverflow = overflows
-                            }
-                    }
-                if notesOverflow {
-                    Button("Expand description", systemImage: "arrow.up.left.and.arrow.down.right") {
-                        showFullNotes = true
-                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    descriptionHeader
+
+                    TextEditor(text: $draft.notes)
+                        .frame(height: compactNotesHeight)
+                        .accessibilityLabel("Description")
+                        .background {
+                            // Match the editor's text insets and measure every line, including a trailing newline.
+                            Text(verbatim: draft.notes + "\u{200B}")
+                                .font(.body)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 8)
+                                .hidden()
+                                .accessibilityHidden(true)
+                                .onGeometryChange(for: Bool.self) { geometry in
+                                    geometry.size.height > compactNotesHeight
+                                } action: { overflows in
+                                    notesOverflow = overflows
+                                }
+                        }
                 }
                 NotesLinkButtons(notes: draft.notes)
             }
@@ -220,6 +219,39 @@ struct TaskEditor: View {
             let singleLine = value.replacingOccurrences(of: #"[\r\n]+"#, with: " ", options: .regularExpression)
             if singleLine != value { draft.title = singleLine }
         }
+    }
+
+    private var descriptionHeader: some View {
+        let title = Text("Description")
+            .foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+        let expand = Button {
+            showFullNotes = true
+        } label: {
+            Text("Expand")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Expand description")
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                title.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                if notesOverflow {
+                    expand.fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                title
+                if notesOverflow {
+                    expand
+                }
+            }
+        }
+        .font(.subheadline)
+        .frame(minHeight: 44)
     }
 
     private func save() {
