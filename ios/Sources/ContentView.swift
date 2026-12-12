@@ -60,6 +60,15 @@ struct ContentView: View {
                 // bars ignore the inset and would slide under the notice.
                 VStack(spacing: 0) {
                     if store.isDemo && !store.hidesDemoNotice { DemoNotice() }
+                    if let message = store.message {
+                        Text(message)
+                            .font(.caption)
+                            .multilineTextAlignment(.center)
+                            .padding(10)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                    }
                     TasksView(pendingQuickAdd: $pendingQuickAdd, pendingWidgetDestination: $pendingWidgetDestination)
                 }
             } else {
@@ -421,11 +430,6 @@ struct TasksView: View {
             NavigationStack { NewItemView(initialKind: .quickAdd, startWithVoice: launch == .voice) }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
-        .overlay(alignment: .bottom) {
-            if let message = store.message {
-                Text(message).font(.caption).padding(10).background(.regularMaterial, in: Capsule()).padding()
-            }
-        }
     }
 }
 
