@@ -47,7 +47,7 @@ struct SettingsView: View {
                         if store.hasPendingChanges {
                             LabeledContent("Changes waiting to sync", value: "\(store.pendingChanges.count)")
                         }
-                        if let message = store.message { Text(message).foregroundStyle(.red) }
+                        if let notice = store.notice { Text(notice.detail).foregroundStyle(.red) }
                     }
                     Section("Integrations") {
                         NavigationLink {

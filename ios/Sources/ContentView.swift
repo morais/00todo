@@ -60,7 +60,7 @@ struct ContentView: View {
                 // bars ignore the inset and would slide under the notice.
                 VStack(spacing: 0) {
                     if store.isDemo && !store.hidesDemoNotice { DemoNotice() }
-                    if let message = store.message {
+                    if case let .error(message)? = store.notice {
                         Text(message)
                             .font(.caption)
                             .multilineTextAlignment(.center)
@@ -324,11 +324,21 @@ struct TasksView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text("\(AppBrand.name)")
-                        .font(.title2.bold())
-                        // The navigation bar caps its text size; long-press
-                        // shows the title enlarged at accessibility sizes.
-                        .accessibilityShowsLargeContentViewer()
+                    HStack(spacing: 6) {
+                        Text("\(AppBrand.name)")
+                            .font(.title2.bold())
+                            // The navigation bar caps its text size; long-press
+                            // shows the title enlarged at accessibility sizes.
+                            .accessibilityShowsLargeContentViewer()
+                        if store.isOffline {
+                            Text("Offline")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(.secondary.opacity(0.15), in: Capsule())
+                        }
+                    }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
@@ -401,7 +411,11 @@ struct TasksView: View {
             now = $0
             store.importSharedTasks()
             Task { await store.updateCurrentBadge(at: now) }
-            if store.hasPendingChanges { Task { await store.pushPendingChanges() } }
+            if store.hasPendingChanges {
+                Task { await store.pushPendingChanges() }
+            } else if store.isOffline {
+                Task { await store.refresh() }
+            }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = Date() } }
         .onChange(of: showProjectTasks) { _, _ in Task { await store.syncBadge() } }

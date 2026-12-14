@@ -37,11 +37,31 @@ struct CreatedProject {
     let taskIDs: [String]
 }
 
+enum TodoNotice {
+    case offline(String)
+    case error(String)
+
+    init(syncError: Error, prefix: String = "") {
+        let detail = prefix + syncError.localizedDescription
+        if (syncError as? URLError)?.code == .notConnectedToInternet {
+            self = .offline(detail)
+        } else {
+            self = .error(detail)
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .offline(let detail), .error(let detail): detail
+        }
+    }
+}
+
 @MainActor @Observable final class TodoStore {
     var projects: [TodoProject] = []
     var tasks: [TodoTask] = []
     var serverAddress: String
-    var message: String?
+    var notice: TodoNotice?
     var refreshing = false
     private(set) var token: String
     private(set) var accountEmail: String?
@@ -60,8 +80,8 @@ struct CreatedProject {
     /// The last change the server refused outright. The next snapshot
     /// restores the server's version of the item.
     private var discardedChange: String?
-    private var syncNotice: String? {
-        discardedChange.map { "A change couldn't be saved and was undone: \($0)" }
+    private var syncNotice: TodoNotice? {
+        discardedChange.map { .error("A change couldn't be saved and was undone: \($0)") }
     }
     /// The screenshot fixture is demo mode without the visible demo notice.
     private(set) var hidesDemoNotice = false
@@ -116,6 +136,11 @@ struct CreatedProject {
 
     var isConfigured: Bool { !serverAddress.isEmpty && !token.isEmpty }
 
+    var isOffline: Bool {
+        if case .offline? = notice { return true }
+        return false
+    }
+
     func startDemo() {
         guard token.isEmpty || isDemo else { return }
         let snapshot = DemoDataCatalog.snapshot()
@@ -125,7 +150,7 @@ struct CreatedProject {
         projects = snapshot.projects
         tasks = snapshot.tasks
         pendingChanges = []
-        message = nil
+        notice = nil
         isDemo = true
     }
 
@@ -137,7 +162,7 @@ struct CreatedProject {
         projects = []
         tasks = []
         pendingChanges = []
-        message = nil
+        notice = nil
     }
     var hasPendingChanges: Bool { !pendingChanges.isEmpty }
 
@@ -223,7 +248,7 @@ struct CreatedProject {
         projects = []
         tasks = []
         pendingChanges = []
-        message = nil
+        notice = nil
         Self.deleteToken()
         SharedSession.clear()
         UserDefaults.standard.removeObject(forKey: "accountEmail")
@@ -291,7 +316,7 @@ struct CreatedProject {
             let (data, response) = try await exchange("/v1/snapshot?includeSomeday=1&includeBlocked=1", method: "GET", rawBody: nil, headers: headers)
             guard tenantId == currentTenant, token == currentToken, pendingChanges.isEmpty else { return }
             if response.statusCode == 304 {
-                message = syncNotice
+                notice = syncNotice
                 return
             }
             guard (200..<300).contains(response.statusCode) else { throw Self.failure(response, data) }
@@ -304,9 +329,9 @@ struct CreatedProject {
                 WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshotStore.widgetKind)
             }
             await syncBadge()
-            message = syncNotice
+            notice = syncNotice
         } catch {
-            if tenantId == currentTenant, token == currentToken { message = error.localizedDescription }
+            if tenantId == currentTenant, token == currentToken { notice = TodoNotice(syncError: error) }
         }
     }
 
@@ -328,7 +353,7 @@ struct CreatedProject {
                                           updatedAt: item.createdAt))
                 }
                 SharedTaskInbox.remove(item.id)
-            } catch { message = "Couldn't import a shared task: \(error.localizedDescription)" }
+            } catch { notice = .error("Couldn't import a shared task: \(error.localizedDescription)") }
         }
     }
 
@@ -374,7 +399,7 @@ struct CreatedProject {
             let change = try PendingMutation(method: "PATCH", path: "/v1/tasks/\(item.id)", body: ["completed": completed])
             try record(change) { tasks[index].completedAt = completed ? Self.timestamp() : nil }
         } catch {
-            message = error.localizedDescription
+            notice = .error(error.localizedDescription)
         }
     }
 
@@ -438,7 +463,7 @@ struct CreatedProject {
             let change = try PendingMutation(method: "PATCH", path: "/v1/projects/\(item.id)", body: ["completed": completed])
             try record(change) { projects[index].completedAt = completed ? Self.timestamp() : nil }
         } catch {
-            message = error.localizedDescription
+            notice = .error(error.localizedDescription)
         }
     }
 
@@ -514,7 +539,7 @@ struct CreatedProject {
                     if let failure = error as? HTTPFailure, let delay = failure.retryAfter {
                         retryNotBefore = Date().addingTimeInterval(min(max(delay, 1), 3600))
                     }
-                    message = "Saved on this device; waiting to sync. \(error.localizedDescription)"
+                    notice = TodoNotice(syncError: error, prefix: "Saved on this device; waiting to sync. ")
                 }
                 return false
             }
@@ -525,13 +550,13 @@ struct CreatedProject {
             do { try saveLocalState() }
             catch {
                 pendingChanges.insert(mutation, at: 0)
-                message = "Couldn't update the local sync queue: \(error.localizedDescription)"
+                notice = .error("Couldn't update the local sync queue: \(error.localizedDescription)")
                 return false
             }
             if let discarded { discardedChange = discarded }
         }
         retryNotBefore = nil
-        message = syncNotice
+        notice = syncNotice
         return true
     }
 

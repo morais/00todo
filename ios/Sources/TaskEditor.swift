@@ -261,7 +261,7 @@ struct TaskEditor: View {
         // Reported through the store: the editor may already be gone.
         Task {
             do { try await store.updateTask(id, draft: next) }
-            catch { store.message = error.localizedDescription }
+            catch { store.notice = .error(error.localizedDescription) }
         }
     }
 }
