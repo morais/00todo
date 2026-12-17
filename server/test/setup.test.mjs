@@ -3,11 +3,12 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { signInWithApple } from "../src/appAuth";
 import { accountSetup } from "../src/setup";
-import { findOrCreateTenant, issueCredential } from "../src/auth";
+import { findOrCreateTenant, issueCredential, sha256Base64url, sha256Hex } from "../src/auth";
 import { routeApi } from "../src/api";
 import { routeMcp } from "../src/mcp";
 import { sweepExpiredAuthData } from "../src/cleanup";
 import { verifyNativeAppleLogin } from "../src/apple";
+import { exchangeCode, registerClient } from "../src/oauth";
 
 vi.mock("../src/apple", async (original) => ({
   ...await original(), verifyNativeAppleLogin: vi.fn(),
@@ -93,6 +94,76 @@ async function rpc(principal, method, params) {
     jsonrpc: "2.0", id: 1, method, params,
   }) }), env, principal);
 }
+
+describe("MCP OAuth token exchange", () => {
+  const resource = `${origin}/mcp`;
+  const redirectUri = "https://client.example/callback";
+  const code = "A".repeat(43);
+  const base64urlVerifier = "B".repeat(43);
+
+  async function tokenForm(verifier, boundResource = resource) {
+    tenant("oauth-user");
+    env.APPLE_WEB_CLIENT_ID = "com.example.todo.web";
+    env.APPLE_WEB_REDIRECT_URI = `${origin}/auth/apple/callback`;
+    env.OAUTH_SIGNING_SECRET = "test-signing-secret-with-at-least-32-characters";
+    const registered = await registerClient(new Request(`${origin}/oauth/register`, {
+      method: "POST", body: JSON.stringify({ redirect_uris: [redirectUri] }),
+    }), env);
+    const { client_id } = await registered.json();
+    sqlite.prepare(`INSERT INTO oauth_codes
+      (code_hash, tenant_id, client_id, redirect_uri, code_challenge, resource, scopes, expires_at)
+      VALUES (?, 'oauth-user', ?, ?, ?, ?, 'todo:read', ?)`)
+      .run(await sha256Hex(code), client_id, redirectUri, await sha256Base64url(verifier),
+        boundResource, "2026-11-07T12:05:00.000Z");
+    return new URLSearchParams({ grant_type: "authorization_code", client_id, code,
+      redirect_uri: redirectUri, code_verifier: verifier });
+  }
+
+  function exchange(body) {
+    return exchangeCode(new Request(`${origin}/oauth/token`, { method: "POST", body }), env);
+  }
+
+  it.each([
+    ["explicit MCP resource", resource, base64urlVerifier],
+    ["omitted resource", undefined, base64urlVerifier],
+    ["PKCE verifier containing dot and tilde", resource, `${base64urlVerifier}.~`],
+  ])("issues a single MCP credential with %s", async (_case, requestedResource, verifier) => {
+    const form = await tokenForm(verifier);
+    if (requestedResource !== undefined) form.set("resource", requestedResource);
+    const response = await exchange(form);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ access_token: expect.stringMatching(/^tt_mcp_/), scope: "todo:read" });
+    expect((await (await exchange(form)).json()).error).toBe("invalid_grant");
+    expect(sqlite.prepare("SELECT tenant_id, kind, audience, scopes FROM credentials").all()).toEqual([
+      { tenant_id: "oauth-user", kind: "mcp", audience: resource, scopes: "todo:read" },
+    ]);
+  });
+
+  it("rejects an empty or different requested resource", async () => {
+    const form = await tokenForm(base64urlVerifier);
+    for (const invalid of ["", `${origin}/v1`]) {
+      form.set("resource", invalid);
+      expect((await (await exchange(form)).json()).error).toBe("invalid_target");
+    }
+    form.set("resource", resource);
+    form.append("resource", `${origin}/v1`);
+    expect((await (await exchange(form)).json()).error).toBe("invalid_target");
+    expect(sqlite.prepare("SELECT count(*) AS count FROM credentials").get().count).toBe(0);
+  });
+
+  it("requires a matching PKCE verifier when the request omits the resource", async () => {
+    const form = await tokenForm(base64urlVerifier);
+    form.delete("code_verifier");
+    expect((await (await exchange(form)).json()).error).toBe("invalid_request");
+    form.set("code_verifier", "C".repeat(43));
+    expect((await (await exchange(form)).json()).error).toBe("invalid_grant");
+  });
+
+  it("rejects a code bound to a different resource when the request omits the resource", async () => {
+    const form = await tokenForm(base64urlVerifier, `${origin}/v1`);
+    expect((await (await exchange(form)).json()).error).toBe("invalid_grant");
+  });
+});
 
 describe("account setup evidence", () => {
   it("backfills only the earliest reliable native credential, including expired/revoked records", async () => {
