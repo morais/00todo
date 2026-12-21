@@ -280,11 +280,9 @@ struct TasksView: View {
         let items = visibleItems(for: filter)
         let blockedItems = filter == .upcoming ? visibleItems(for: .blocked) : []
         let somedayItems = filter == .upcoming ? visibleItems(for: .someday) : []
+        let isEmpty = items.isEmpty && blockedItems.isEmpty && somedayItems.isEmpty
         return List(selection: Binding(get: { selections[filter] }, set: { selections[filter] = $0 })) {
-            if items.isEmpty && blockedItems.isEmpty && somedayItems.isEmpty {
-                ContentUnavailableView(filter == .available ? "All clear" : filter == .someday ? "Nothing in Someday" : "No items",
-                                       systemImage: filter == .someday ? "tray" : "checkmark.circle")
-            } else if filter == .upcoming {
+            if filter == .upcoming {
                 ForEach(upcomingSections(for: items), id: \.title) { section in
                     Section(section.title) {
                         ForEach(section.items) { item in itemRow(item) }
@@ -300,7 +298,7 @@ struct TasksView: View {
                         ForEach(somedayItems) { item in itemRow(item, showsSomedayLabel: false, showsBlockedLabel: false) }
                     }
                 }
-            } else if filter == .completed {
+            } else if filter == .completed && !isEmpty {
                 Section {
                     ForEach(items) { item in itemRow(item) }
                 } footer: {
@@ -316,6 +314,13 @@ struct TasksView: View {
                 guard !showNewItem, store.isConfigured else { return }
                 showNewItem = true
             })
+            .overlay {
+                if isEmpty {
+                    ContentUnavailableView(filter == .available ? "All clear" : "No items",
+                                           systemImage: "checkmark.circle")
+                        .allowsHitTesting(false)
+                }
+            }
     }
 
     private func listColumn(for filter: TaskFilter) -> some View {

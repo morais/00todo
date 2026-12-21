@@ -90,15 +90,15 @@ struct TaskEditor: View {
                     descriptionHeader
 
                     TextEditor(text: $draft.notes)
+                        .withoutTextInsets()
                         .frame(height: compactNotesHeight)
+                        .clipped()
                         .accessibilityLabel("Description")
                         .background {
-                            // Match the editor's text insets and measure every line, including a trailing newline.
+                            // Count the last line even if it is empty.
                             Text(verbatim: draft.notes + "\u{200B}")
                                 .font(.body)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 8)
                                 .hidden()
                                 .accessibilityHidden(true)
                                 .onGeometryChange(for: Bool.self) { geometry in
@@ -186,6 +186,7 @@ struct TaskEditor: View {
         .sheet(isPresented: $showFullNotes) {
             NavigationStack {
                 TextEditor(text: $draft.notes)
+                    .withoutTextInsets()
                     .accessibilityLabel("Notes")
                     .padding()
                     .navigationTitle("Description")
@@ -263,5 +264,13 @@ struct TaskEditor: View {
             do { try await store.updateTask(id, draft: next) }
             catch { store.notice = .error(error.localizedDescription) }
         }
+    }
+}
+
+extension TextEditor {
+    func withoutTextInsets() -> some View {
+        // Offset the editor's default text insets so the surrounding layout sets the spacing.
+        self.padding(.horizontal, -5)
+            .padding(.vertical, -8)
     }
 }

@@ -124,6 +124,7 @@ struct NewItemView: View {
                     .onSubmit { if canSave { save() } }
                     .focused($titleFocused)
                 TextEditor(text: $notes)
+                    .withoutTextInsets()
                     .frame(minHeight: 90)
                     .accessibilityLabel("Notes")
                 NotesLinkButtons(notes: notes)

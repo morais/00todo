@@ -107,6 +107,7 @@ struct ProjectEditor: View {
             Section("Project") {
                 TextField("Name", text: $draft.name)
                 TextEditor(text: $draft.notes)
+                    .withoutTextInsets()
                     .frame(minHeight: 90)
                     .accessibilityLabel("Notes")
                 NotesLinkButtons(notes: draft.notes)
